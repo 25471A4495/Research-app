@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="nmt-left" x1="12" y1="10" x2="20" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFAA33"/>
+      <stop offset="100%" stop-color="#D9530A"/>
+    </linearGradient>
+    <linearGradient id="nmt-right" x1="48" y1="10" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFC266"/>
+      <stop offset="52%" stop-color="#FF7518"/>
+      <stop offset="100%" stop-color="#B44108"/>
+    </linearGradient>
+    <linearGradient id="nmt-diag" x1="14" y1="10" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE0B2"/>
+      <stop offset="48%" stop-color="#FF7518"/>
+      <stop offset="100%" stop-color="#FFAA33"/>
+    </linearGradient>
+    <linearGradient id="nmt-synapse" x1="48" y1="12" x2="16" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFAA33" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#FF7518" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#FFC266" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+
+  <line x1="47.5" y1="12" x2="16.5" y2="52" stroke="url(#nmt-synapse)" stroke-width="1.6" stroke-linecap="round"/>
+
+  <path d="M12 52.5V11.5C12 10.67 12.67 10 13.5 10H19.5C20.33 10 21 10.67 21 11.5V52.5C21 53.33 20.33 54 19.5 54H13.5C12.67 54 12 53.33 12 52.5Z" fill="url(#nmt-left)"/>
+  <path d="M43 52.5V11.5C43 10.67 43.67 10 44.5 10H50.5C51.33 10 52 10.67 52 11.5V52.5C52 53.33 51.33 54 50.5 54H44.5C43.67 54 43 53.33 43 52.5Z" fill="url(#nmt-right)"/>
+  <path d="M13.5 10H20.8L50.5 54H43.2L13.5 10Z" fill="url(#nmt-diag)"/>
+
+  <circle cx="47.5" cy="12" r="6" fill="#FFAA33" fill-opacity="0.24"/>
+  <circle cx="16.5" cy="12" r="2.4" fill="#FFF3E0"/>
+  <circle cx="16.5" cy="52" r="2.2" fill="#FFCC80"/>
+  <circle cx="47.5" cy="12" r="2.8" fill="#FFAA33"/>
+  <circle cx="47.5" cy="52" r="2.4" fill="#FFE0B2"/>
+
+  <circle cx="32" cy="32" r="5.2" fill="#171717" stroke="#FFAA33" stroke-width="1.6"/>
+  <circle cx="32" cy="32" r="2.3" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,59 @@
+name: NAROKA MIND CI
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Build & Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Production Vite build
+        run: npm run build
+
+      - name: Verify required PWA & SEO artifacts exist in dist
+        run: |
+          test -f dist/manifest.webmanifest
+          test -f dist/sw.js
+          test -f dist/offline.html
+          test -f dist/robots.txt
+          test -f dist/sitemap.xml
+          test -f dist/pwa-192x192.png
+          test -f dist/pwa-512x512.png
+          test -f dist/pwa-maskable-512x512.png
+          test -f dist/apple-touch-icon.png
+
+      - name: Dependency audit (informational, non-blocking for dev-only advisories)
+        run: npm audit --audit-level=high || true
+
+  deploy-production:
+    name: Production Deploy (Manual Gate Required)
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deployment gate notice
+        run: |
+          echo "Configure GitHub Environment 'production' required reviewers and GCP Workload Identity Federation secrets before enabling Cloud Run deployment."
+          echo "See docs/PRODUCTION_LAUNCH.md for exact gcloud run deploy commands."

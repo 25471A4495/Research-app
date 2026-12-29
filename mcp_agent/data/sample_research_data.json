@@ -1,0 +1,413 @@
+[
+  {
+    "paper_id": "NM-101",
+    "title": "Adaptive Cache Coherence Protocols for Heterogeneous Edge Clusters",
+    "abstract": "Evaluates a lightweight directory-assisted cache coherence protocol designed for low-power heterogeneous compute nodes running mixed streaming workloads. Benchmarks on simulated topologies show reduced interconnect traffic and predictable tail latency compared to broadcast snooping.",
+    "domain": "Computer Science",
+    "keywords": ["distributed systems", "cache coherence", "edge computing", "latency", "memory hierarchy"],
+    "methodology": "Cycle-accurate discrete-event simulation across 4-, 8-, and 16-node topologies using synthetic burst and steady-state memory access traces.",
+    "publication_year": 2024,
+    "findings": "Directory-assisted selective invalidation reduced cross-node traffic by 31% and cut 99th-percentile read latency by 18% under asymmetric write patterns.",
+    "limitations": "Evaluated only on simulated topologies without thermal throttling or persistent NVMe tiers.",
+    "research_gaps": [
+      "Validation on physical multi-vendor RISC-V edge boards remains unexplored.",
+      "Fault recovery during asymmetric network partitions requires formal liveness proofs."
+    ],
+    "notes": "Baseline distributed systems reference.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 1,
+        "section": "Introduction",
+        "text": "Heterogeneous edge clusters pair compact general-purpose cores with specialized accelerators that share virtual address spaces over constrained interconnects. Traditional snooping protocols amplify broadcast traffic as node counts rise."
+      },
+      {
+        "page_number": 4,
+        "section": "Methodology",
+        "text": "We constructed a discrete-event simulator modeling three cache tiers, asymmetric link bandwidths, and four synthetic trace generators representing sensor fusion, batch indexing, and key-value lookups."
+      },
+      {
+        "page_number": 7,
+        "section": "Results",
+        "text": "Selective invalidation reduced cross-node control packets by 31% relative to full broadcast snooping and lowered p99 read latency by 18% on 16-node clusters with skewed write hot-spots."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-102",
+    "title": "Verified Incremental Compilation Pipelines for Polyglot Microservices",
+    "abstract": "Introduces a dependency-graph hashing scheme that caches cross-language interface artifacts during incremental builds. Results across synthetic multi-service repositories demonstrate faster continuous integration cycles while preserving deterministic output hashes.",
+    "domain": "Computer Science",
+    "keywords": ["compilers", "build systems", "incremental computation", "reproducibility", "static analysis"],
+    "methodology": "Comparative empirical study across three synthetic monorepos containing 20 to 80 interconnected services with injected interface-only and implementation-only changes.",
+    "publication_year": 2025,
+    "findings": "Content-addressed interface digests reduced median rebuild times by 54% with zero false cache hits across 10,000 randomized mutation trials.",
+    "limitations": "Macro-generated symbols with dynamic runtime reflection require conservative full invalidation.",
+    "research_gaps": [
+      "Extending deterministic digest proofs to dynamic scripting runtimes with monkey-patching.",
+      "Memory overhead of storing fine-grained symbol graphs for ultra-large repositories."
+    ],
+    "notes": "Useful for CI/CD systems research.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 2,
+        "section": "Design",
+        "text": "Each service boundary exports a canonical typed signature digest independent of internal comment formatting or private helper functions, separating ABI changes from internal refactoring."
+      },
+      {
+        "page_number": 6,
+        "section": "Evaluation",
+        "text": "Across 10,000 randomized edits spanning 80 synthetic services, median incremental CI runtime dropped by 54%, with deterministic checksum parity verified against clean builds."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-103",
+    "title": "Schema-Drift Resilient Data Quality Pipelines for Streaming Telemetry",
+    "abstract": "Proposes an automated contract-checking layer for high-volume telemetry pipelines that detects missing fields, type coercions, and distribution shifts before downstream warehouse ingestion. Tested against synthetic event streams under injected schema regressions.",
+    "domain": "Data Science",
+    "keywords": ["data engineering", "schema drift", "streaming telemetry", "data quality", "anomaly detection"],
+    "methodology": "Controlled fault-injection benchmark generating 12 million synthetic telemetry records with gradual covariate drift, null spikes, and backward-incompatible column removals.",
+    "publication_year": 2025,
+    "findings": "Dual-stage structural and distributional gates flagged 98.2% of breaking schema regressions within 15 seconds while keeping false-positive alert rates below 0.8%.",
+    "limitations": "Semantic unit changes (such as milliseconds to seconds) cannot be reliably detected from type checks alone.",
+    "research_gaps": [
+      "Automated semantic unit-inference from historical value ranges and lineage graphs.",
+      "Zero-copy quarantine storage strategies for petabyte-scale multi-tenant streams."
+    ],
+    "notes": "Relevant to observability pipelines.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 1,
+        "section": "Problem Statement",
+        "text": "Upstream service updates frequently introduce missing columns or implicit type widening that silently corrupt analytical aggregates unless enforced by continuous schema contracts."
+      },
+      {
+        "page_number": 5,
+        "section": "Results",
+        "text": "Structural contract validation combined with rolling quantile monitors detected 98.2% of injected regressions within 15 seconds and routed malformed payloads to isolated replay topics."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-104",
+    "title": "Privacy-Preserving Synthetic Tabular Benchmarks via Calibrated Copulas",
+    "abstract": "Examines rank-preserving Gaussian and vine copula generators for creating non-identifiable tabular benchmarks used in public algorithm evaluation. Evaluates downstream statistical fidelity alongside membership inference resistance.",
+    "domain": "Data Science",
+    "keywords": ["synthetic data", "tabular benchmarks", "copulas", "statistical fidelity", "privacy"],
+    "methodology": "Ablation study comparing marginal histogram matching, joint correlation preservation, and simulated membership inference attacks across five fully synthetic benchmark tables.",
+    "publication_year": 2023,
+    "findings": "Truncated vine copulas preserved pairwise rank correlations within 0.03 MAE while lowering simulated inference advantage to near-random levels.",
+    "limitations": "Struggles with high-cardinality free-text columns and non-stationary temporal sequences.",
+    "research_gaps": [
+      "Hybrid copula-latent approaches for mixed tabular and hierarchical JSON attributes.",
+      "Standardized auditing metrics for long-tail rare-category utility vs privacy."
+    ],
+    "notes": "",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 3,
+        "section": "Methodology",
+        "text": "Vine copulas decompose multivariate dependencies into bivariate building blocks, enabling independent calibration of marginal noise and tail dependence parameters."
+      },
+      {
+        "page_number": 8,
+        "section": "Discussion",
+        "text": "Benchmark fidelity remained high for numeric and low-cardinality categorical fields, though extreme multi-way interactions exhibited measurable attenuation."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-105",
+    "title": "Dynamic Tool Discovery and Verification Loops in Modular AI Agents",
+    "abstract": "Investigates reliability patterns for tool-augmented language model agents using standardized protocol registries and schema-validated execution loops. Demonstrates lower hallucinated-argument rates compared to static prompt-embedded tool lists.",
+    "domain": "Artificial Intelligence",
+    "keywords": ["agentic ai", "tool calling", "mcp", "schema validation", "human-in-the-loop"],
+    "methodology": "Controlled task-suite evaluation of 240 synthetic multi-step research workflows comparing dynamic registry discovery, strict JSON Schema validation, and approval-gated write tools.",
+    "publication_year": 2026,
+    "findings": "Dynamic tool discovery paired with strict input validation reduced malformed tool invocations by 67% and prevented 100% of unauthorized state-changing executions in red-team tests.",
+    "limitations": "Multi-hop planning latency increases with large tool catalogs exceeding 40 concurrent tools.",
+    "research_gaps": [
+      "Hierarchical tool indexing and semantic pre-filtering for catalogs with hundreds of tools.",
+      "Formal audit log standards for delegated human-approval workflows."
+    ],
+    "notes": "Directly aligned with NAROKA MIND MCP design.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 2,
+        "section": "Architecture",
+        "text": "Dynamic discovery decouples agent reasoning from tool implementations. At session startup, the client queries the tool registry, transforms JSON Schema contracts into function declarations, and routes calls through a validation and approval boundary."
+      },
+      {
+        "page_number": 6,
+        "section": "Safety Evaluation",
+        "text": "Requiring explicit binary confirmation before mutating operations eliminated accidental deletions across all adversarial prompt-injection tests while leaving read-only discovery uninterrupted."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-106",
+    "title": "Evidence-Grounded Multi-Step Reasoning with Citation Verification",
+    "abstract": "Evaluates a post-generation verification pass that aligns synthesized claims against retrieved source passages before displaying answers to researchers. Reduces unsupported statements on multi-document QA tasks.",
+    "domain": "Artificial Intelligence",
+    "keywords": ["retrieval augmented generation", "citation verification", "hallucination reduction", "grounded reasoning", "nlp"],
+    "methodology": "Automated benchmark evaluation over 600 synthetic multi-document question-answer pairs measuring claim precision, page-reference accuracy, and latency overhead.",
+    "publication_year": 2025,
+    "findings": "Span-level entailment checks reduced unsupported factual claims from 14.3% to 3.1% with an average verification overhead of 420 ms per response.",
+    "limitations": "Struggles with implicit numerical unit conversions spanning multiple tables.",
+    "research_gaps": [
+      "Table-aware symbolic arithmetic verification integrated into claim checking.",
+      "Calibrated abstention thresholds when retrieved corpora contain contradictory studies."
+    ],
+    "notes": "",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 3,
+        "section": "Verification Pipeline",
+        "text": "Each synthesized statement is decomposed into atomic claims and checked against the top-k retrieved chunks using combined lexical overlap and entailment scoring."
+      },
+      {
+        "page_number": 7,
+        "section": "Findings",
+        "text": "Unsupported claims fell from 14.3% to 3.1% when citations were verified before final emission, without requiring model weight retraining."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-107",
+    "title": "Reciprocal Rank Fusion Strategies for Hybrid Dense-Sparse Retrieval",
+    "abstract": "Compares weighted linear score blending against reciprocal rank fusion (RRF) for combining semantic embeddings and lexical BM25 scores over technical scientific corpora containing formulas and domain abbreviations.",
+    "domain": "Machine Learning",
+    "keywords": ["hybrid retrieval", "vector search", "bm25", "reciprocal rank fusion", "embeddings"],
+    "methodology": "Cross-corpus evaluation across four synthetic scientific domains measuring Recall@10, MRR, and sensitivity to hyperparameter tuning.",
+    "publication_year": 2024,
+    "findings": "RRF with k=60 matched tuned linear interpolation within 0.008 MRR while eliminating per-domain score normalization instability and boosting exact-acronym queries by 19%.",
+    "limitations": "Does not account for cross-document recency or document authority signals without explicit priors.",
+    "research_gaps": [
+      "Adaptive k-selection driven by query specificity and acronym density.",
+      "Low-precision halfvec indexing benchmarks above 100k scientific chunks."
+    ],
+    "notes": "Compare with NAROKA MIND RAG v2 retriever.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 2,
+        "section": "Fusion Formulation",
+        "text": "Reciprocal rank fusion assigns each candidate document score sum(1 / (k + rank_i)), making it invariant to mismatched cosine-similarity and BM25 score scales."
+      },
+      {
+        "page_number": 5,
+        "section": "Results",
+        "text": "Hybrid RRF outperformed dense-only retrieval by 19% Recall@10 on exact-abbreviation and chemical-symbol queries while maintaining strong paraphrase matching."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-108",
+    "title": "Sample-Efficient Quantization Calibration for On-Device Transformers",
+    "abstract": "Studies post-training INT4 and INT8 weight quantization using outlier-aware activation scaling on small synthetic calibration corpora. Measures perplexity retention and inference energy savings on edge CPUs.",
+    "domain": "Machine Learning",
+    "keywords": ["quantization", "transformers", "model compression", "edge inference", "efficiency"],
+    "methodology": "Ablation across 4-, 6-, and 8-bit quantization schemes with calibration sets ranging from 16 to 512 synthetic domain passages.",
+    "publication_year": 2025,
+    "findings": "Outlier-aware channel scaling achieved 96.8% of FP16 task accuracy using only 64 calibration passages while reducing peak memory footprint by 3.6x.",
+    "limitations": "Evaluated solely on English synthetic benchmarks without long-context (>32k token) stress testing.",
+    "research_gaps": [
+      "Multilingual calibration corpus selection to avoid script-specific accuracy degradation.",
+      "Combined KV-cache and weight quantization stability over extended reasoning chains."
+    ],
+    "notes": "",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 4,
+        "section": "Calibration Design",
+        "text": "Rescaling weights inversely to activation channel maxima compresses dynamic range before integer rounding, protecting salient outlier channels from clipping."
+      },
+      {
+        "page_number": 9,
+        "section": "Benchmarks",
+        "text": "INT4 weights with FP16 outlier retention cut memory footprint by 3.6x and doubled decoding throughput on commodity ARM CPUs."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-109",
+    "title": "Federated Simulation Models for Rural Diagnostic Triage Support",
+    "abstract": "Explores federated model training across simulated low-connectivity clinic nodes using strictly synthetic symptom-feature vectors. Focuses on communication efficiency and class-imbalance calibration.",
+    "domain": "Healthcare Research",
+    "keywords": ["federated learning", "diagnostic triage", "rural clinics", "class imbalance", "privacy"],
+    "methodology": "Multi-node federated averaging simulation across 12 synthetic clinic partitions with non-IID symptom prevalence and intermittent packet drops.",
+    "publication_year": 2024,
+    "findings": "Weighted focal aggregation improved minority-class sensitivity by 11.4% under severe non-IID skew while cutting round-trip synchronization payloads by 42%.",
+    "limitations": "Uses entirely synthetic feature vectors; prospective clinical safety validation is required prior to any real-world deployment.",
+    "research_gaps": [
+      "Explainability interfaces tailored to non-specialist community health workers.",
+      "Robustness guarantees against delayed or corrupted intermittent node updates."
+    ],
+    "notes": "Synthetic healthcare systems simulation only.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 1,
+        "section": "Scope",
+        "text": "No real patient records were used. Twelve synthetic clinic partitions were generated with controlled prevalence skew to stress-test decentralized training stability."
+      },
+      {
+        "page_number": 6,
+        "section": "Findings",
+        "text": "Focal-loss weighting combined with sparse gradient compression lifted rare-condition recall by 11.4% compared to unweighted federated averaging."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-110",
+    "title": "Standardized Interoperability Checks for Hospital Equipment Telemetry",
+    "abstract": "Develops a conformance testing framework for medical-device monitoring buses using synthetic vital-sign waveforms to catch parsing errors, timestamp drift, and unit-conversion faults.",
+    "domain": "Healthcare Research",
+    "keywords": ["interoperability", "device telemetry", "conformance testing", "signal processing", "healthcare systems"],
+    "methodology": "Automated protocol-fuzzing suite injecting clock skew, missing units, and packet reordering across 500 synthetic telemetry sessions.",
+    "publication_year": 2023,
+    "findings": "Conformance gates identified 23 edge-case unit-mismatch faults and reduced silent timestamp inversion errors to zero across simulated multi-vendor gateways.",
+    "limitations": "Tested against virtualized gateway mocks rather than certified clinical hardware.",
+    "research_gaps": [
+      "Harmonized semantic error codes across legacy serial and modern FHIR streaming adapters.",
+      "Continuous regression monitoring during firmware over-the-air updates."
+    ],
+    "notes": "",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 2,
+        "section": "Protocol Suite",
+        "text": "Synthetic waveform generators emit deterministic pulse, pressure, and respiratory series tagged with deliberate millisecond clock offsets and missing unit labels."
+      },
+      {
+        "page_number": 7,
+        "section": "Results",
+        "text": "Automated contract verification surfaced 23 unit-mismatch parsing bugs before simulated alert-engine ingestion."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-111",
+    "title": "Predictive Vibration Diagnostics for Brushless Micro-Turbine Arrays",
+    "abstract": "Evaluates lightweight spectral-envelope classifiers for early bearing-wear detection using synthetic accelerometer signals under varying load profiles and ambient noise.",
+    "domain": "Engineering",
+    "keywords": ["predictive maintenance", "vibration analysis", "signal processing", "turbomachinery", "edge sensors"],
+    "methodology": "Physics-informed synthetic signal generation paired with stratified 5-fold cross-validation across four simulated wear-progression stages.",
+    "publication_year": 2024,
+    "findings": "Wavelet-packet energy ratios achieved 94.6% early-stage fault detection precision while running inside a 128 KB microcontroller memory budget.",
+    "limitations": "Unmodeled resonance coupling between adjacent mounts may alter harmonic signatures in physical arrays.",
+    "research_gaps": [
+      "Transfer learning from physics-based synthetic spectra to noisy field-installed arrays.",
+      "Self-calibrating baseline thresholds after routine maintenance swaps."
+    ],
+    "notes": "Useful engineering signal-processing benchmark.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 3,
+        "section": "Signal Modeling",
+        "text": "Harmonic bearing impulse trains were combined with variable-RPM drift and broadband Gaussian noise to represent incipient, moderate, and severe wear states."
+      },
+      {
+        "page_number": 8,
+        "section": "Results",
+        "text": "Compact wavelet-packet features achieved 94.6% early-warning precision at under 2 ms inference time per frame."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-112",
+    "title": "Topology Optimization of Passive Heat Sinks for Compact Power Inverters",
+    "abstract": "Applies surrogate-assisted multi-objective optimization to design lightweight aluminum fin geometries minimizing junction temperature rise under natural and low-velocity forced convection.",
+    "domain": "Engineering",
+    "keywords": ["thermal management", "topology optimization", "power electronics", "cfd", "surrogate modeling"],
+    "methodology": "Latin-hypercube CFD simulation dataset (1,200 synthetic geometries) feeding a gradient-boosted surrogate model inside an evolutionary optimizer.",
+    "publication_year": 2025,
+    "findings": "Optimized branched fin arrays lowered peak junction temperature by 9.4 C and reduced material mass by 14% relative to baseline straight-fin designs.",
+    "limitations": "Assumes idealized laminar inlet flow without dust fouling or enclosure obstructions.",
+    "research_gaps": [
+      "Manufacturability constraints for low-cost die-cast vs additive-manufactured channels.",
+      "Robust thermal performance under transient overload duty cycles."
+    ],
+    "notes": "",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 2,
+        "section": "Optimization Setup",
+        "text": "Pareto optimization balanced thermal resistance, total mass, and pressure drop across 1,200 parameterized synthetic fin configurations."
+      },
+      {
+        "page_number": 6,
+        "section": "Evaluation",
+        "text": "Surrogate-guided search converged 11x faster than direct CFD loops and cut peak temperature by 9.4 C."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-113",
+    "title": "Low-Power Soil Moisture Forecasting via Multi-Horizon Sensor Fusion",
+    "abstract": "Assesses multi-horizon forecasting models combining synthetic capacitive moisture traces, barometric trends, and solar-irradiance proxies for precision irrigation scheduling under strict battery budgets.",
+    "domain": "Environmental Science",
+    "keywords": ["soil moisture", "environmental monitoring", "sensor fusion", "time series", "sustainability"],
+    "methodology": "Rolling-origin time-series evaluation over 3-year synthetic climate-soil simulations spanning arid, temperate, and monsoon precipitation regimes.",
+    "publication_year": 2025,
+    "findings": "Quantile gradient boosting achieved 0.041 RMSE on 48-hour moisture forecasts while reducing radio wake-ups by 38% via adaptive sampling intervals.",
+    "limitations": "Does not account for localized soil salinity drift across multi-season deployments.",
+    "research_gaps": [
+      "In-situ sensor drift recalibration without destructive core sampling.",
+      "Integrating satellite radar moisture priors with sparse ground mesh networks."
+    ],
+    "notes": "Environmental telemetry benchmark.",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 3,
+        "section": "Adaptive Sampling",
+        "text": "Sampling cadence increases automatically ahead of forecast rainfall events and relaxes during stable dry periods to preserve solar-charged battery reserves."
+      },
+      {
+        "page_number": 7,
+        "section": "Results",
+        "text": "48-hour forecasts maintained 0.041 RMSE across arid and temperate synthetic regimes while cutting radio transmissions by 38%."
+      }
+    ]
+  },
+  {
+    "paper_id": "NM-114",
+    "title": "Satellite-Assisted Urban Heat Island Anomaly Mapping in Coastal Basins",
+    "abstract": "Evaluates spatial downscaling techniques that fuse coarse thermal imagery with synthetic land-cover fraction maps to identify localized nighttime heat anomalies across coastal urban grids.",
+    "domain": "Environmental Science",
+    "keywords": ["urban heat island", "remote sensing", "spatial downscaling", "climate modeling", "gis"],
+    "methodology": "Cross-validation using synthetic multi-resolution thermal grids with controlled cloud-occlusion masks and coastal sea-breeze gradients.",
+    "publication_year": 2026,
+    "findings": "Residual spatial-regression downscaling improved 100 m surface-temperature MAE by 0.9 C compared to bicubic interpolation under 35% synthetic cloud cover.",
+    "limitations": "Vertical building canyon geometry and anthropogenic waste heat plumes are simplified as static surface roughness terms.",
+    "research_gaps": [
+      "Dynamic 3D urban-canyon radiative transfer models coupled with real-time wind vectors.",
+      "Cross-climate generalization tests from coastal to inland continental basins."
+    ],
+    "notes": "",
+    "saved": true,
+    "chunks": [
+      {
+        "page_number": 2,
+        "section": "Downscaling Model",
+        "text": "Impervious-surface fraction, albedo proxy, and distance-to-coast covariates explain large-scale variance while residual kriging captures localized microclimate pockets."
+      },
+      {
+        "page_number": 8,
+        "section": "Findings",
+        "text": "Error reductions were largest during calm nocturnal inversions with 35% masked thermal pixels."
+      }
+    ]
+  }
+]

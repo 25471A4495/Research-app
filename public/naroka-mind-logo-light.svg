@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 80" fill="none">
+  <defs>
+    <linearGradient id="nml-bg" x1="10" y1="8" x2="66" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D180E"/>
+      <stop offset="100%" stop-color="#171717"/>
+    </linearGradient>
+    <linearGradient id="nml-left" x1="20" y1="20" x2="26" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFAA33"/>
+      <stop offset="100%" stop-color="#D9530A"/>
+    </linearGradient>
+    <linearGradient id="nml-right" x1="52" y1="20" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFC266"/>
+      <stop offset="52%" stop-color="#FF7518"/>
+      <stop offset="100%" stop-color="#B44108"/>
+    </linearGradient>
+    <linearGradient id="nml-diag" x1="24" y1="20" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE0B2"/>
+      <stop offset="48%" stop-color="#FF7518"/>
+      <stop offset="100%" stop-color="#FFAA33"/>
+    </linearGradient>
+    <linearGradient id="nml-mind" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C2410C"/>
+      <stop offset="100%" stop-color="#FF7518"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(8,8)">
+    <rect x="1.5" y="1.5" width="61" height="61" rx="15" fill="url(#nml-bg)"/>
+    <line x1="44.25" y1="16" x2="19.75" y2="48" stroke="#FFAA33" stroke-opacity="0.72" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M16 48.5V15.5C16 14.95 16.45 14.5 17 14.5H22.5C23.05 14.5 23.5 14.95 23.5 15.5V48.5C23.5 49.05 23.05 49.5 22.5 49.5H17C16.45 49.5 16 49.05 16 48.5Z" fill="url(#nml-left)"/>
+    <path d="M40.5 48.5V15.5C40.5 14.95 40.95 14.5 41.5 14.5H47C47.55 14.5 48 14.95 48 15.5V48.5C48 49.05 47.55 49.5 47 49.5H41.5C40.95 49.5 40.5 49.05 40.5 48.5Z" fill="url(#nml-right)"/>
+    <path d="M17.2 14.5H23.2L46.8 49.5H40.8L17.2 14.5Z" fill="url(#nml-diag)"/>
+    <circle cx="44.25" cy="16" r="5.5" fill="#FFAA33" fill-opacity="0.24"/>
+    <circle cx="19.75" cy="15.8" r="2.1" fill="#FFF3E0"/>
+    <circle cx="19.75" cy="48.2" r="1.9" fill="#FFCC80"/>
+    <circle cx="44.25" cy="16" r="2.5" fill="#FFAA33"/>
+    <circle cx="44.25" cy="48.2" r="2.1" fill="#FFE0B2"/>
+    <circle cx="32" cy="32" r="4.6" fill="#171717" stroke="#FFAA33" stroke-width="1.4"/>
+    <circle cx="32" cy="32" r="2" fill="#FFFFFF"/>
+  </g>
+
+  <text x="90" y="49" font-family="'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" font-size="28" font-weight="700" letter-spacing="3.2" fill="#1F1713">NAROKA</text>
+  <text x="262" y="49" font-family="'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" font-size="28" font-weight="600" letter-spacing="3.2" fill="url(#nml-mind)">MIND</text>
+</svg>

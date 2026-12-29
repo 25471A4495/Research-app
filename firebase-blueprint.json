@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "UserWorkspaceProfile": {
+      "title": "UserWorkspaceProfile",
+      "description": "Minimal per-user Firestore workspace preferences owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 500
+        },
+        "preferredLabPreset": {
+          "type": "string",
+          "description": "Preferred Three.js 3D Research Lab scene preset.",
+          "enum": ["lattice", "orbital", "crystal"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["ownerId", "displayName", "preferredLabPreset", "createdAt", "updatedAt"]
+    },
+    "SavedResearchItem": {
+      "title": "SavedResearchItem",
+      "description": "User-saved note or artifact from Search Grounding, Audio Transcription, Document Analyzer, or Smart Search.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Origin module of the saved item.",
+          "enum": ["web_search", "audio_transcript", "doc_analysis", "semantic_match"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise title of the saved item.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short summary preview.",
+          "maxLength": 600
+        },
+        "content": {
+          "type": "string",
+          "description": "Full saved text content (transcript, grounded answer, or analysis notes).",
+          "minLength": 1,
+          "maxLength": 16000
+        },
+        "sourceUrls": {
+          "type": "array",
+          "description": "Up to 10 verified source URLs."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 10 short topic tags."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["ownerId", "kind", "title", "content", "createdAt", "updatedAt"]
+    },
+    "SceneSnapshot": {
+      "title": "SceneSnapshot",
+      "description": "Saved Three.js 3D Research Lab preset and camera view owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Snapshot display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "preset": {
+          "type": "string",
+          "description": "3D scene architecture preset.",
+          "enum": ["lattice", "orbital", "crystal"]
+        },
+        "accentColor": {
+          "type": "string",
+          "description": "Hex accent color string.",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "maxLength": 7
+        },
+        "explodeFactor": {
+          "type": "number",
+          "description": "Normalized exploded-view separation factor (0..1)."
+        },
+        "cameraX": { "type": "number", "description": "Camera X coordinate." },
+        "cameraY": { "type": "number", "description": "Camera Y coordinate." },
+        "cameraZ": { "type": "number", "description": "Camera Z coordinate." },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "preset",
+        "accentColor",
+        "explodeFactor",
+        "cameraX",
+        "cameraY",
+        "cameraZ",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceProfile" },
+      "description": "Per-user workspace preferences strictly readable and writable only by the owner."
+    },
+    "/savedItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedResearchItem" },
+      "description": "Cross-device saved research notes from Search Grounding, Audio Transcription, Document Analyzer, and Smart Search."
+    },
+    "/sceneSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/SceneSnapshot" },
+      "description": "Saved Three.js 3D Research Lab camera and scene configurations."
+    }
+  }
+}

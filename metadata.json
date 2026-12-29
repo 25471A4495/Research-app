@@ -1,0 +1,6 @@
+{
+  "name": "NAROKA MIND",
+  "description": "Beyond Papers. Into Intelligence. — AI-powered academic paper analysis, page-grounded RAG chat, evidence verification, paper comparison, gap exploration, knowledge graph, and student learning platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
