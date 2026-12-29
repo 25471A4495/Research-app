@@ -93,6 +93,10 @@ export function UploadPage() {
         toast.error(`Skipped "${file.name}" — only PDF files are allowed.`);
         continue;
       }
+      if (file.size === 0) {
+        toast.error(`Skipped "${file.name}" — file is empty (0 bytes).`);
+        continue;
+      }
       if (file.size > maxFileBytes) {
         toast.error(
           gcsConfigured

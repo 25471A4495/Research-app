@@ -280,6 +280,11 @@ export const analysisResults = pgTable(
       beginner?: SimplificationLevel;
       intermediate?: SimplificationLevel;
       advanced?: SimplificationLevel;
+      extendedAnalysis?: {
+        keyFindings: string[];
+        researchContributions: string[];
+        conclusion: string;
+      };
     }>().notNull().default({}),
     reviewStatus: text('review_status').notNull().default('ai_generated'),
     approvedAt: timestamp('approved_at'),

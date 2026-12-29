@@ -313,12 +313,14 @@ export function AnalysisPage() {
     );
   }
 
+  const extended = analysis?.simplifications?.extendedAnalysis;
   const structuredSections = analysis
     ? [
         { key: 'Research Problem', content: analysis.researchProblem },
         { key: 'Methodology', content: analysis.methodology },
         { key: 'Experimental Setup', content: analysis.experimentalSetup },
-        { key: 'Results & Findings', content: analysis.results },
+        { key: 'Experimental Results', content: analysis.results },
+        { key: 'Conclusion', content: extended?.conclusion ?? '' },
       ]
     : [];
 
@@ -471,8 +473,24 @@ export function AnalysisPage() {
                     Approve Analysis
                   </Button>
                 )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleReprocess(detail.document.id)}
+                  loading={reprocessing}
+                  disabled={reprocessing}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Re-run Analysis
+                </Button>
               </div>
             </div>
+
+            {detail.document.errorMessage && (
+              <div className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2 text-xs text-warning">
+                {detail.document.errorMessage}
+              </div>
+            )}
 
             {Array.isArray(analysis.topics) && analysis.topics.length > 0 && (
               <div className="text-xs text-fg-secondary">
@@ -653,12 +671,14 @@ export function AnalysisPage() {
 
               {/* Structured lists */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <ListPanel title="Key Findings" items={extended?.keyFindings ?? []} />
+                <ListPanel title="Research Contributions" items={extended?.researchContributions ?? []} />
                 <ListPanel title="Objectives" items={analysis.objectives} />
                 <ListPanel title="Research Questions" items={analysis.researchQuestions} />
-                <ListPanel title="Algorithms & Models" items={analysis.algorithms} />
+                <ListPanel title="Algorithms & Technologies" items={analysis.algorithms} />
                 <ListPanel title="Datasets & Benchmarks" items={analysis.datasets} />
                 <ListPanel title="Author-Reported Limitations" items={analysis.limitations} />
-                <ListPanel title="Future Research Directions" items={analysis.futureDirections} />
+                <ListPanel title="Future Scope & Directions" items={analysis.futureDirections} />
               </div>
 
               <p className="text-xs text-fg-muted">

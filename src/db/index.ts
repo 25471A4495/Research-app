@@ -97,6 +97,129 @@ export function getPgErrorCode(error: unknown): string | null {
   return extractPgCode(error);
 }
 
+export interface PgErrorDetails {
+  sqlstate: string | null;
+  message: string;
+  severity: string | null;
+  detail: string | null;
+  hint: string | null;
+  schema: string | null;
+  table: string | null;
+  column: string | null;
+  dataType: string | null;
+  constraint: string | null;
+  position: string | null;
+  where: string | null;
+  routine: string | null;
+}
+
+const SQLSTATE_RE = /^[0-9A-Z]{5}$/;
+
+function pickString(obj: Record<string, unknown>, key: string): string | null {
+  const val = obj[key];
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : null;
+}
+
+/**
+ * Walks an error and nested `.cause` chain (e.g. DrizzleQueryError -> pg DatabaseError)
+ * to extract the complete underlying PostgreSQL error metadata without exposing bound params or secrets.
+ */
+export function extractPgErrorDetails(error: unknown): PgErrorDetails | null {
+  let current: unknown = error;
+  const visited = new Set<unknown>();
+  let fallbackWithCode: Record<string, unknown> | null = null;
+
+  for (let depth = 0; depth < 6 && current && typeof current === 'object'; depth++) {
+    if (visited.has(current)) break;
+    visited.add(current);
+    const rec = current as Record<string, unknown>;
+    const code = pickString(rec, 'code');
+    const hasPgFields =
+      Boolean(pickString(rec, 'severity')) ||
+      Boolean(pickString(rec, 'constraint')) ||
+      Boolean(pickString(rec, 'dataType')) ||
+      Boolean(pickString(rec, 'routine')) ||
+      Boolean(pickString(rec, 'table')) ||
+      Boolean(pickString(rec, 'column'));
+
+    if ((code && SQLSTATE_RE.test(code)) || hasPgFields) {
+      const msg = pickString(rec, 'message') ?? 'PostgreSQL error';
+      return {
+        sqlstate: code,
+        message: msg,
+        severity: pickString(rec, 'severity'),
+        detail: pickString(rec, 'detail'),
+        hint: pickString(rec, 'hint'),
+        schema: pickString(rec, 'schema'),
+        table: pickString(rec, 'table'),
+        column: pickString(rec, 'column'),
+        dataType: pickString(rec, 'dataType'),
+        constraint: pickString(rec, 'constraint'),
+        position: pickString(rec, 'position'),
+        where: pickString(rec, 'where'),
+        routine: pickString(rec, 'routine'),
+      };
+    }
+
+    if (code && !fallbackWithCode) {
+      fallbackWithCode = rec;
+    }
+
+    current = rec['cause'];
+  }
+
+  if (fallbackWithCode) {
+    return {
+      sqlstate: pickString(fallbackWithCode, 'code'),
+      message: pickString(fallbackWithCode, 'message') ?? 'Database error',
+      severity: null,
+      detail: null,
+      hint: null,
+      schema: null,
+      table: null,
+      column: null,
+      dataType: null,
+      constraint: null,
+      position: null,
+      where: null,
+      routine: null,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Formats a concise, diagnostic PostgreSQL error string containing SQLSTATE, message,
+ * table, column, constraint, dataType, detail, and hint — never raw parameter dumps.
+ */
+export function formatPgErrorSummary(error: unknown): string {
+  const details = extractPgErrorDetails(error);
+  if (!details) {
+    const raw = error instanceof Error ? error.message : String(error ?? 'Unknown database error');
+    const queryIdx = raw.indexOf('\nparams:');
+    const trimmed = queryIdx !== -1 ? raw.slice(0, queryIdx) : raw;
+    return trimmed.slice(0, 400);
+  }
+
+  const tags: string[] = [];
+  if (details.sqlstate) tags.push(`SQLSTATE=${details.sqlstate}`);
+  if (details.table) {
+    tags.push(`table=${details.schema ? `${details.schema}.` : ''}${details.table}`);
+  }
+  if (details.column) tags.push(`column=${details.column}`);
+  if (details.dataType) tags.push(`dataType=${details.dataType}`);
+  if (details.constraint) tags.push(`constraint=${details.constraint}`);
+  if (details.position) tags.push(`position=${details.position}`);
+
+  const parts = [`PostgreSQL error${tags.length > 0 ? ` [${tags.join(' ')}]` : ''}: ${details.message}`];
+  if (details.detail) parts.push(`Detail: ${details.detail}`);
+  if (details.hint) parts.push(`Hint: ${details.hint}`);
+  if (details.where) parts.push(`Where: ${details.where}`);
+
+  return parts.join(' | ').slice(0, 1200);
+}
+
 function extractPgMessage(error: unknown): string {
   const parts: string[] = [];
   if (error instanceof Error && error.message) parts.push(error.message);

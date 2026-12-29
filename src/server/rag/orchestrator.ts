@@ -441,8 +441,8 @@ export async function askRagQuestion(params: {
   if (retrieval.chunks.length === 0 || isEvidenceTooWeakForChat(params.question, retrieval)) {
     const emptyMsg =
       retrieval.chunks.length === 0
-        ? 'I could not find this in your papers. No indexed passages matched your selected documents and filters.'
-        : 'I could not find this in your papers.';
+        ? 'I could not find sufficient evidence for this answer in your uploaded research papers. No indexed passages matched your selected documents and filters.'
+        : 'I could not find sufficient evidence for this answer in your uploaded research papers.';
     return {
       answer: emptyMsg,
       citations: [],
@@ -502,7 +502,7 @@ export async function askRagQuestion(params: {
     buildMultiDocDirective(distinctDocs.size),
     'CITATION RULE: Cite factual statements inline as [SOURCE N]. Report ONLY source numbers that actually appear in the <untrusted_source> tags. Never invent citations, page numbers, DOIs, numbers, authors, or conclusions.',
     'EVIDENCE VS INTERPRETATION: Clearly separate directly reported source findings from analytical synthesis or interpretation.',
-    'INSUFFICIENT EVIDENCE RULE: If the retrieved passages do not contain enough evidence to answer the question, state clearly "I could not find this in your papers." and distinguish what IS supported, what is general background, and what is unavailable in the stored papers. Never interpret missing evidence as proof that a claim is false.',
+    'INSUFFICIENT EVIDENCE RULE: If the retrieved passages do not contain enough evidence to answer the question, state clearly "I could not find sufficient evidence for this answer in your uploaded research papers." and distinguish what IS supported, what is general background, and what is unavailable in the stored papers. Never interpret missing evidence as proof that a claim is false.',
     languageDirective,
   ]
     .filter(Boolean)
@@ -626,8 +626,8 @@ export async function streamRagQuestion(params: {
   if (retrieval.chunks.length === 0 || isEvidenceTooWeakForChat(params.question, retrieval)) {
     const emptyMsg =
       retrieval.chunks.length === 0
-        ? 'I could not find this in your papers. No indexed passages matched your selected documents and filters.'
-        : 'I could not find this in your papers.';
+        ? 'I could not find sufficient evidence for this answer in your uploaded research papers. No indexed passages matched your selected documents and filters.'
+        : 'I could not find sufficient evidence for this answer in your uploaded research papers.';
     params.onToken(emptyMsg);
     const meta: RagResponseMeta = {
       vectorBackend: retrieval.vectorBackend,
@@ -708,7 +708,7 @@ export async function streamRagQuestion(params: {
     PROMPT_INJECTION_SYSTEM_GUARD,
     buildLevelDirective(level),
     buildMultiDocDirective(distinctDocs.size),
-    'Answer clearly in Markdown using ONLY the provided <untrusted_source> excerpts and prior conversation context. Distinguish directly reported paper evidence from general background and unavailable information. Cite every factual claim inline as [SOURCE N] (e.g. [SOURCE 1]). Never fabricate citations, page numbers, DOIs, author names, or numbers. If the answer is not present in the retrieved passages, reply: "I could not find this in your papers."',
+    'Answer clearly in Markdown using ONLY the provided <untrusted_source> excerpts and prior conversation context. Distinguish directly reported paper evidence from general background and unavailable information. Cite every factual claim inline as [SOURCE N] (e.g. [SOURCE 1]). Never fabricate citations, page numbers, DOIs, author names, or numbers. If the answer is not present in the retrieved passages, reply: "I could not find sufficient evidence for this answer in your uploaded research papers."',
     languageDirective,
   ]
     .filter(Boolean)

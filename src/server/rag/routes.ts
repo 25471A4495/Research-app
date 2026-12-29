@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '../../db/index.ts';
-import { hasDocumentsPrimaryDiscipline } from '../dbCompat.ts';
+import { db, extractPgErrorDetails, formatPgErrorSummary } from '../../db/index.ts';
+import {
+  getAvailableDocumentChunksColumns,
+  getAvailableDocumentColumns,
+  hasDocumentsPrimaryDiscipline,
+} from '../dbCompat.ts';
 import {
   documentChunks,
   documentSections,
@@ -32,25 +36,54 @@ function parsePositiveId(raw: string): number | null {
 ragRouter.get('/status', async (req: AuthRequest, res) => {
   try {
     const userId = req.dbUser!.id;
-    const [probe, config, statsRes] = await Promise.all([
+    const [probe, config, chunkCols, docCols] = await Promise.all([
       probeVectorBackend(),
       ensureActiveRagConfig().catch(() => null),
-      db.execute(
-        sql`SELECT
-              (SELECT count(*)::int FROM documents WHERE user_id = ${userId}) AS doc_count,
-              (SELECT count(*)::int FROM documents WHERE user_id = ${userId} AND rag_version = 'v2') AS v2_doc_count,
-              (SELECT count(*)::int FROM document_sections WHERE user_id = ${userId}) AS section_count,
-              (SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND chunk_level = 'parent') AS parent_chunk_count,
-              (SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND chunk_level = 'child') AS child_chunk_count,
-              (SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND embedding_vector IS NOT NULL) AS pgvector_chunk_count,
-              (SELECT count(*)::int FROM rag_evidence_refs WHERE user_id = ${userId}) AS evidence_ref_count`
-      ),
+      getAvailableDocumentChunksColumns(),
+      getAvailableDocumentColumns(),
     ]);
+    const hasEmbeddingVector = chunkCols.has('embedding_vector');
+    const hasChunkLevel = chunkCols.has('chunk_level');
+    const hasRagVersion = docCols.has('rag_version');
+
+    const v2DocSql = hasRagVersion
+      ? sql`(SELECT count(*)::int FROM documents WHERE user_id = ${userId} AND rag_version = 'v2')`
+      : sql`0::int`;
+    const parentChunkSql = hasChunkLevel
+      ? sql`(SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND chunk_level = 'parent')`
+      : sql`0::int`;
+    const childChunkSql = hasChunkLevel
+      ? sql`(SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND chunk_level = 'child')`
+      : sql`(SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId})`;
+    const pgvectorChunkSql = hasEmbeddingVector
+      ? sql`(SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND embedding_vector IS NOT NULL)`
+      : sql`0::int`;
+
+    const statsRes = await db.execute(
+      sql`SELECT
+            (SELECT count(*)::int FROM documents WHERE user_id = ${userId}) AS doc_count,
+            ${v2DocSql} AS v2_doc_count,
+            (SELECT count(*)::int FROM document_sections WHERE user_id = ${userId}) AS section_count,
+            ${parentChunkSql} AS parent_chunk_count,
+            ${childChunkSql} AS child_chunk_count,
+            ${pgvectorChunkSql} AS pgvector_chunk_count,
+            (SELECT count(*)::int FROM document_chunks WHERE user_id = ${userId} AND embedding IS NOT NULL) AS jsonb_embedding_chunk_count,
+            (SELECT count(*)::int FROM rag_evidence_refs WHERE user_id = ${userId}) AS evidence_ref_count`
+    );
 
     const row = ((statsRes as unknown as { rows?: Array<Record<string, unknown>> }).rows?.[0]) ?? {};
+    const schemaWarnings: string[] = [];
+    if (!hasEmbeddingVector) {
+      schemaWarnings.push(
+        'document_chunks.embedding_vector column is missing — using JSONB embedding fallback until docs/migrations/011_ensure_document_chunks_embedding_vector.sql is applied.'
+      );
+    }
 
     res.json({
-      backend: probe,
+      backend: {
+        ...probe,
+        vectorColumnReady: probe.vectorColumnReady && hasEmbeddingVector,
+      },
       config: config
         ? {
             version: config.version,
@@ -70,8 +103,10 @@ ragRouter.get('/status', async (req: AuthRequest, res) => {
         parentChunks: Number(row.parent_chunk_count ?? 0),
         childChunks: Number(row.child_chunk_count ?? 0),
         pgvectorEmbeddedChunks: Number(row.pgvector_chunk_count ?? 0),
+        jsonbEmbeddedChunks: Number(row.jsonb_embedding_chunk_count ?? 0),
         storedEvidenceRefs: Number(row.evidence_ref_count ?? 0),
       },
+      ...(schemaWarnings.length > 0 ? { schemaWarnings } : {}),
     });
   } catch (err) {
     console.error('[rag] GET /status failed:', err);
@@ -326,10 +361,18 @@ ragRouter.post('/documents/:id/reindex', async (req: AuthRequest, res) => {
 
     res.json({ ok: true, result });
   } catch (err) {
-    console.error('[rag] POST /documents/:id/reindex failed:', err);
+    const pgDetails = extractPgErrorDetails(err);
+    if (pgDetails) {
+      console.error('[rag] POST /documents/:id/reindex database error:', pgDetails);
+    } else {
+      console.error('[rag] POST /documents/:id/reindex failed:', err);
+    }
     const msg = err instanceof Error ? err.message : String(err);
     const status = msg.includes('not found') ? 404 : 500;
-    res.status(status).json({ error: status === 404 ? 'Document not found.' : formatGeminiError(err) });
+    res.status(status).json({
+      error: status === 404 ? 'Document not found.' : pgDetails ? formatPgErrorSummary(err) : formatGeminiError(err),
+      ...(pgDetails?.sqlstate ? { sqlstate: pgDetails.sqlstate } : {}),
+    });
   }
 });
 
@@ -374,11 +417,19 @@ ragRouter.post('/reindex-all', async (req: AuthRequest, res) => {
           pgvectorStored: indexed.pgvectorStored,
         });
       } catch (err) {
+        const pgDetails = extractPgErrorDetails(err);
+        if (pgDetails) {
+          console.error('[rag] POST /reindex-all database error:', { documentId: doc.id, ...pgDetails });
+        }
         results.push({
           documentId: doc.id,
           title: doc.title,
           ok: false,
-          error: err instanceof Error ? err.message : 'Indexing failed.',
+          error: pgDetails
+            ? formatPgErrorSummary(err)
+            : err instanceof Error
+              ? err.message
+              : 'Indexing failed.',
         });
       }
     }

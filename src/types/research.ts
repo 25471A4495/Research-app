@@ -148,6 +148,11 @@ export interface PaperAnalysis {
     beginner?: SimplificationLevel;
     intermediate?: SimplificationLevel;
     advanced?: SimplificationLevel;
+    extendedAnalysis?: {
+      keyFindings: string[];
+      researchContributions: string[];
+      conclusion: string;
+    };
   };
   reviewStatus: 'ai_generated' | 'reviewed' | 'approved';
   approvedAt: string | null;

@@ -172,18 +172,56 @@ export function getModelQuotaCooldowns(): Record<string, number> {
   return out;
 }
 
+const PERMANENT_PG_CODES = new Set([
+  '42703', // undefined_column
+  '42P01', // undefined_table
+  '42601', // syntax_error
+  '42501', // insufficient_privilege
+  '42883', // undefined_function
+  '22P02', // invalid_text_representation
+  '22021', // character_not_in_repertoire (e.g. NUL byte)
+  '22001', // string_data_right_truncation
+  '23502', // not_null_violation
+  '23503', // foreign_key_violation
+  '23505', // unique_violation
+]);
+
+function extractNestedSqlstate(err: unknown): string | null {
+  let current: unknown = err;
+  const visited = new Set<unknown>();
+  for (let i = 0; i < 6 && current && typeof current === 'object'; i++) {
+    if (visited.has(current)) break;
+    visited.add(current);
+    const rec = current as Record<string, unknown>;
+    if (typeof rec['code'] === 'string' && PERMANENT_PG_CODES.has(rec['code'])) {
+      return rec['code'];
+    }
+    current = rec['cause'];
+  }
+  return null;
+}
+
 export function isRetryableError(err: unknown): boolean {
   if (!err) return false;
   if (err instanceof Error && err.name === 'AbortError') return false;
+  // Never retry permanent PostgreSQL schema or constraint errors.
+  if (extractNestedSqlstate(err)) return false;
   // Never retry daily quota exhaustion or timeouts on the same model — fail over immediately.
   if (isDailyQuotaError(err) || isTimeoutError(err)) return false;
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  // Never retry non-recoverable client/auth/model errors
+  // Never retry non-recoverable client/auth/model/schema errors
   if (
     msg.includes('api_key_invalid') ||
     msg.includes('permission_denied') ||
     msg.includes('invalid_argument') ||
     msg.includes('not_found') ||
+    msg.includes('sqlstate=42703') ||
+    msg.includes('sqlstate=42p01') ||
+    msg.includes('sqlstate=42501') ||
+    msg.includes('sqlstate=22p02') ||
+    msg.includes('sqlstate=23502') ||
+    msg.includes('sqlstate=23503') ||
+    msg.includes('does not exist') ||
     msg.includes('400') ||
     msg.includes('401') ||
     msg.includes('403') ||

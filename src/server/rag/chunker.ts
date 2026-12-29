@@ -146,13 +146,17 @@ const EQUATION_LINE_RE =
 const STAT_CUE_RE =
   /(?:\bp\s*[<=>]\s*0?\.\d+|\b95%\s*ci\b|\bci\s*[:\[]|±|\b\d+(?:\.\d+)?%\b|\bsd\s*=|\bn\s*=\s*\d+|\b(?:odds|hazard)\s+ratio\b|\bcohen'?s?\s*d\b|\bauc\b|\bf1\b|\bic50\b|\bcmax\b)/i;
 
+export function stripNullBytes(text: string): string {
+  return text.replace(/\u0000/g, '');
+}
+
 export function sha256Content(text: string): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
+  const normalized = stripNullBytes(text).replace(/\s+/g, ' ').trim();
   return crypto.createHash('sha256').update(normalized).digest('hex');
 }
 
 export function estimateChunkTokens(text: string): number {
-  const trimmed = text.trim();
+  const trimmed = stripNullBytes(text).trim();
   if (!trimmed) return 0;
   return Math.max(1, Math.ceil(trimmed.length / 4));
 }
@@ -241,7 +245,13 @@ function parsePagesIntoUnits(pages: ExtractedPage[]): {
   };
 
   for (const page of pages) {
-    const rawPage = page.text.replace(/\r\n/g, '\n').trim();
+    const safePageNum =
+      typeof page.pageNumber === 'number' && Number.isFinite(page.pageNumber) && page.pageNumber >= 1
+        ? Math.floor(page.pageNumber)
+        : 1;
+    const rawPage = stripNullBytes(typeof page.text === 'string' ? page.text : '')
+      .replace(/\r\n/g, '\n')
+      .trim();
     if (!rawPage) continue;
 
     // Split by blank lines first to preserve table rows / equation blocks
@@ -261,8 +271,8 @@ function parsePagesIntoUnits(pages: ExtractedPage[]): {
         const blockType = classifyBlockType(text, currentCanonical);
         units.push({
           text,
-          pageNumber: page.pageNumber,
-          pageEnd: page.pageNumber,
+          pageNumber: safePageNum,
+          pageEnd: safePageNum,
           blockType,
           sectionOrder: currentOrder,
           sectionName: currentName,
@@ -279,12 +289,12 @@ function parsePagesIntoUnits(pages: ExtractedPage[]): {
         if (heading) {
           flushBuffer();
           if (currentCharCount > 0) {
-            flushSection(page.pageNumber);
+            flushSection(safePageNum);
             currentOrder += 1;
           }
           currentName = heading.label;
           currentCanonical = heading.canonical;
-          currentStartPage = page.pageNumber;
+          currentStartPage = safePageNum;
           currentCharCount = 0;
           currentSample = '';
 

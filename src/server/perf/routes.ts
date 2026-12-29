@@ -188,7 +188,7 @@ perfRouter.get('/diagnostics', async (req: AuthRequest, res) => {
 
   try {
     const dbStart = Date.now();
-    const [tablesRes, colsRes, ragRes] = await Promise.all([
+    const [tablesRes, colsRes] = await Promise.all([
       db.execute(sql`
         SELECT count(*)::int AS table_count
         FROM information_schema.tables
@@ -198,17 +198,9 @@ perfRouter.get('/diagnostics', async (req: AuthRequest, res) => {
         SELECT table_name, column_name
         FROM information_schema.columns
         WHERE table_schema = 'public'
-          AND table_name IN ('documents', 'research_gaps', 'paper_comparisons', 'saved_insights', 'learning_progress', 'activity_logs')
-      `),
-      db.execute(sql`
-        SELECT
-          count(*)::int AS total_chunks,
-          count(*) FILTER (WHERE embedding_vector IS NOT NULL)::int AS embedded_chunks
-        FROM document_chunks
-        WHERE chunk_level = 'child'
+          AND table_name IN ('documents', 'document_chunks', 'research_gaps', 'paper_comparisons', 'saved_insights', 'learning_progress', 'activity_logs')
       `),
     ]);
-    const dbLatencyMs = Date.now() - dbStart;
 
     const existing = new Set<string>();
     for (const row of colsRes.rows as Array<{ table_name?: unknown; column_name?: unknown }>) {
@@ -219,6 +211,33 @@ perfRouter.get('/diagnostics', async (req: AuthRequest, res) => {
     const missingColumns = TRACKED_DIAGNOSTIC_COLUMNS
       .map(([t, c]) => `${t}.${c}`)
       .filter((key) => !existing.has(key));
+
+    const hasEmbeddingVector = existing.has('document_chunks.embedding_vector');
+    const hasEmbeddingJsonb = existing.has('document_chunks.embedding');
+    const hasChunkLevel = existing.has('document_chunks.chunk_level');
+    const missingRagColumns = [
+      'document_chunks.embedding_vector',
+      'document_chunks.embedding',
+      'document_chunks.chunk_level',
+      'document_chunks.content_hash',
+      'document_chunks.metadata',
+    ].filter((key) => !existing.has(key));
+
+    const embeddedExpr = hasEmbeddingVector
+      ? sql`count(*) FILTER (WHERE embedding_vector IS NOT NULL)::int`
+      : hasEmbeddingJsonb
+        ? sql`count(*) FILTER (WHERE embedding IS NOT NULL)::int`
+        : sql`0::int`;
+    const whereChildSql = hasChunkLevel ? sql`WHERE chunk_level = 'child'` : sql``;
+
+    const ragRes = await db.execute(sql`
+      SELECT
+        count(*)::int AS total_chunks,
+        ${embeddedExpr} AS embedded_chunks
+      FROM document_chunks
+      ${whereChildSql}
+    `);
+    const dbLatencyMs = Date.now() - dbStart;
 
     const tableCount = Number((tablesRes.rows[0] as { table_count?: number } | undefined)?.table_count ?? 0);
     const ragRow = (ragRes.rows[0] as { total_chunks?: number; embedded_chunks?: number } | undefined) ?? {};
@@ -233,6 +252,9 @@ perfRouter.get('/diagnostics', async (req: AuthRequest, res) => {
         missingColumnCount: missingColumns.length,
         missingColumns,
         hasDocumentsPrimaryDiscipline: existing.has('documents.primary_discipline'),
+        hasEmbeddingVector,
+        ragSchemaOk: missingRagColumns.length === 0,
+        missingRagColumns,
         tableCount,
         latencyMs: dbLatencyMs,
         pool: {
@@ -244,6 +266,7 @@ perfRouter.get('/diagnostics', async (req: AuthRequest, res) => {
       rag: {
         totalChunks,
         embeddedChunks,
+        embeddingBackend: hasEmbeddingVector ? 'pgvector' : hasEmbeddingJsonb ? 'jsonb_fallback' : 'none',
         embeddingCoveragePct: totalChunks > 0 ? Math.round((embeddedChunks / totalChunks) * 100) : 100,
       },
       ai: {

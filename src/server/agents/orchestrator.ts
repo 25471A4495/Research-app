@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
+import { db, extractPgErrorDetails, formatPgErrorSummary } from '../../db/index.ts';
 import {
   activityLogs,
   analysisResults,
@@ -95,8 +95,11 @@ interface StructuredPaperAnalysis {
   datasets: string[];
   experimentalSetup: string;
   results: string;
+  keyFindings: string[];
+  researchContributions: string[];
   limitations: string[];
   futureDirections: string[];
+  conclusion: string;
   topics: string[];
   keyTerms: KeyTermEntry[];
   prerequisites: string[];
@@ -112,8 +115,8 @@ export async function runResearchAnalysisAgent(
     task: 'research_analysis',
     thinkingLevel: 'low',
     systemInstruction:
-      'You are the Research Analysis Agent inside NAROKA MIND. Extract strictly factual, evidence-grounded metadata and structural analysis from the provided academic paper text. Never fabricate citations, authors, datasets, metrics, or publication years. If a field is not stated in the paper, return an empty array, null (for publicationYear), or explicitly note "Not explicitly reported in the extracted text."',
-    prompt: `Analyze the following extracted academic paper (fallback filename title: "${fallbackTitle}"). Extract every requested field accurately:\n\n${context}`,
+      'You are the Research Analysis Agent inside NAROKA MIND. Extract strictly factual, evidence-grounded metadata and structural analysis from the provided academic paper text. Never fabricate citations, authors, datasets, metrics, findings, contributions, conclusions, or publication years. If a field is not stated in the paper, return an empty array, null (for publicationYear), or explicitly note "Not explicitly reported in the extracted text."',
+    prompt: `Analyze the following extracted academic paper (fallback filename title: "${fallbackTitle}"). Extract every requested field accurately, including keyFindings, researchContributions, and conclusion:\n\n${context}`,
     schema: {
       type: 'object',
       properties: {
@@ -129,8 +132,11 @@ export async function runResearchAnalysisAgent(
         datasets: { type: 'array', items: { type: 'string' } },
         experimentalSetup: { type: 'string' },
         results: { type: 'string' },
+        keyFindings: { type: 'array', items: { type: 'string' } },
+        researchContributions: { type: 'array', items: { type: 'string' } },
         limitations: { type: 'array', items: { type: 'string' } },
         futureDirections: { type: 'array', items: { type: 'string' } },
+        conclusion: { type: 'string' },
         topics: { type: 'array', items: { type: 'string' } },
         keyTerms: {
           type: 'array',
@@ -158,8 +164,11 @@ export async function runResearchAnalysisAgent(
         'datasets',
         'experimentalSetup',
         'results',
+        'keyFindings',
+        'researchContributions',
         'limitations',
         'futureDirections',
+        'conclusion',
         'topics',
         'keyTerms',
         'prerequisites',
@@ -827,17 +836,28 @@ registerJobHandler('document_process', async (payload, ctx) => {
     invalidateDocumentCaches(ctx.userId, documentId);
     return { documentId, status: 'completed' };
   } catch (error) {
-    const message = formatGeminiError(error);
+    const pgDetails = extractPgErrorDetails(error);
+    const message = pgDetails ? formatPgErrorSummary(error) : formatGeminiError(error);
+    if (pgDetails) {
+      console.error('[orchestrator] document_process database failure:', {
+        documentId,
+        userId: ctx.userId,
+        ...pgDetails,
+      });
+    }
     await db
       .update(documents)
       .set({
         status: 'failed',
-        errorMessage: message,
+        errorMessage: message.slice(0, 1200),
         updatedAt: new Date(),
       })
       .where(and(eq(documents.id, documentId), eq(documents.userId, ctx.userId)));
-    await logActivity(ctx.userId, 'processing_failed', `Processing failed: ${message}`, documentId);
+    await logActivity(ctx.userId, 'processing_failed', `Processing failed: ${message.slice(0, 600)}`, documentId);
     invalidateDocumentCaches(ctx.userId, documentId);
+    if (pgDetails) {
+      throw new Error(message, { cause: error });
+    }
     throw error;
   }
 });
@@ -902,52 +922,88 @@ export async function processDocumentPipeline(
     .where(eq(documents.id, documentId));
 
   const buffer = await readDocumentBuffer(doc);
-  if (!buffer) {
-    throw new Error(
-      doc.storageProvider === 'gcs'
-        ? 'Stored PDF object could not be retrieved from Google Cloud Storage.'
-        : 'Stored PDF file could not be read from local storage.'
-    );
-  }
+  let extracted: {
+    pages: Array<{ pageNumber: number; text: string }>;
+    extractionMethod: 'text' | 'ocr_gemini' | 'hybrid';
+    pageCount: number;
+  };
+  let reusedPersistedPages = false;
 
-  const extracted = await extractPdfPagesWithOcrFallback(buffer);
+  if (buffer) {
+    extracted = await extractPdfPagesWithOcrFallback(buffer);
+    const nonEmptyPages = extracted.pages.filter((p) => p.text.trim().length > 0);
+    if (nonEmptyPages.length === 0) {
+      throw new Error(
+        'No readable text could be extracted from this PDF. Please verify the file is not corrupted or password-protected.'
+      );
+    }
 
-  const nonEmptyPages = extracted.pages.filter((p) => p.text.trim().length > 0);
-  if (nonEmptyPages.length === 0) {
-    throw new Error(
-      'No readable text could be extracted from this PDF. Please verify the file is not corrupted or password-protected.'
-    );
-  }
+    if (extracted.extractionMethod !== 'text') {
+      await db
+        .update(documents)
+        .set({ status: 'ocr_fallback', extractionMethod: extracted.extractionMethod, updatedAt: new Date() })
+        .where(eq(documents.id, documentId));
+    }
 
-  if (extracted.extractionMethod !== 'text') {
+    // Persist pages atomically so a failed insert never wipes existing pages
+    await db.transaction(async (tx) => {
+      await tx.delete(documentPages).where(eq(documentPages.documentId, documentId));
+      await tx.insert(documentPages).values(
+        extracted.pages.map((p) => ({
+          documentId,
+          pageNumber: p.pageNumber,
+          textContent: p.text,
+          charCount: p.text.length,
+        }))
+      );
+
+      await tx
+        .update(documents)
+        .set({
+          pageCount: extracted.pageCount,
+          extractionMethod: extracted.extractionMethod,
+          status: 'embedding',
+          updatedAt: new Date(),
+        })
+        .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+    });
+  } else {
+    // Graceful recovery when ephemeral local disk was reset: reuse persisted extracted pages
+    const persistedPages = await db
+      .select({
+        pageNumber: documentPages.pageNumber,
+        textContent: documentPages.textContent,
+      })
+      .from(documentPages)
+      .where(eq(documentPages.documentId, documentId));
+
+    const sortedPages = persistedPages
+      .sort((a, b) => a.pageNumber - b.pageNumber)
+      .map((p) => ({ pageNumber: p.pageNumber, text: p.textContent }));
+
+    if (sortedPages.length === 0) {
+      throw new Error(
+        doc.storageProvider === 'gcs'
+          ? 'Stored PDF object could not be retrieved from Google Cloud Storage.'
+          : 'Original PDF file could not be found in local storage and no extracted pages were saved. Please re-upload this PDF to analyze it.'
+      );
+    }
+
+    reusedPersistedPages = true;
+    const savedMethod: 'text' | 'ocr_gemini' | 'hybrid' =
+      doc.extractionMethod === 'ocr_gemini' || doc.extractionMethod === 'hybrid'
+        ? doc.extractionMethod
+        : 'text';
+    extracted = {
+      pages: sortedPages,
+      extractionMethod: savedMethod,
+      pageCount: Math.max(doc.pageCount || 0, sortedPages.length),
+    };
     await db
       .update(documents)
-      .set({ status: 'ocr_fallback', extractionMethod: extracted.extractionMethod, updatedAt: new Date() })
-      .where(eq(documents.id, documentId));
-  }
-
-  // Persist pages atomically so a failed insert never wipes existing pages
-  await db.transaction(async (tx) => {
-    await tx.delete(documentPages).where(eq(documentPages.documentId, documentId));
-    await tx.insert(documentPages).values(
-      extracted.pages.map((p) => ({
-        documentId,
-        pageNumber: p.pageNumber,
-        textContent: p.text,
-        charCount: p.text.length,
-      }))
-    );
-
-    await tx
-      .update(documents)
-      .set({
-        pageCount: extracted.pageCount,
-        extractionMethod: extracted.extractionMethod,
-        status: 'embedding',
-        updatedAt: new Date(),
-      })
+      .set({ status: 'embedding', updatedAt: new Date() })
       .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
-  });
+  }
 
   await onProgress?.(45, 'chunking_and_embedding');
   // Stage 2: Section-aware parent/child chunking, discipline tagging & idempotent pgvector embeddings
@@ -962,10 +1018,16 @@ export async function processDocumentPipeline(
       'Document indexing produced zero searchable chunks. Please reprocess or upload a text-searchable PDF.'
     );
   }
-  const embeddingWarning =
-    indexRes.embeddingsFailed > 0
-      ? `Partial vector indexing: ${indexRes.embeddingsFailed} of ${chunksCount} chunks fell back to lexical search.`
-      : null;
+  const warningParts: string[] = [];
+  if (reusedPersistedPages) {
+    warningParts.push('Re-analyzed from persisted text (original local PDF binary unavailable).');
+  }
+  if (indexRes.embeddingsFailed > 0) {
+    warningParts.push(
+      `Partial vector indexing: ${indexRes.embeddingsFailed} of ${chunksCount} chunks fell back to lexical search.`
+    );
+  }
+  const embeddingWarning = warningParts.length > 0 ? warningParts.join(' ') : null;
   if (embeddingWarning) {
     console.warn(`[orchestrator] Doc ${documentId}: ${embeddingWarning}`);
   }
@@ -982,7 +1044,79 @@ export async function processDocumentPipeline(
     textContent: p.text,
   }));
 
-  const analysis = await runResearchAnalysisAgent(storedPages, doc.title);
+  const rawAnalysis = await runResearchAnalysisAgent(storedPages, doc.title);
+  if (!rawAnalysis || typeof rawAnalysis !== 'object') {
+    throw new Error('AI returned an invalid structured analysis response.');
+  }
+
+  const cleanStr = (val: unknown, fallback = ''): string =>
+    typeof val === 'string' && val.trim().length > 0 ? val.trim() : fallback;
+  const cleanStrList = (val: unknown): string[] =>
+    Array.isArray(val)
+      ? val
+          .map((item) => (typeof item === 'string' ? item.trim() : ''))
+          .filter(Boolean)
+      : [];
+  const cleanKeyTerms = (val: unknown): KeyTermEntry[] =>
+    Array.isArray(val)
+      ? val
+          .filter(
+            (item): item is { term: string; definition: string; prerequisite?: string } =>
+              Boolean(item) &&
+              typeof item === 'object' &&
+              typeof (item as { term?: unknown }).term === 'string' &&
+              typeof (item as { definition?: unknown }).definition === 'string'
+          )
+          .map((item) => ({
+            term: item.term.trim(),
+            definition: item.definition.trim(),
+            ...(typeof item.prerequisite === 'string' && item.prerequisite.trim()
+              ? { prerequisite: item.prerequisite.trim() }
+              : {}),
+          }))
+          .filter((item) => item.term.length > 0 && item.definition.length > 0)
+      : [];
+
+  const analysis: StructuredPaperAnalysis = {
+    title: cleanStr(rawAnalysis.title, doc.title),
+    authors: cleanStrList(rawAnalysis.authors),
+    publicationYear:
+      typeof rawAnalysis.publicationYear === 'number' &&
+      Number.isInteger(rawAnalysis.publicationYear) &&
+      rawAnalysis.publicationYear >= 1800 &&
+      rawAnalysis.publicationYear <= 2100
+        ? rawAnalysis.publicationYear
+        : null,
+    abstract: cleanStr(rawAnalysis.abstract),
+    researchProblem: cleanStr(rawAnalysis.researchProblem),
+    objectives: cleanStrList(rawAnalysis.objectives),
+    researchQuestions: cleanStrList(rawAnalysis.researchQuestions),
+    methodology: cleanStr(rawAnalysis.methodology),
+    algorithms: cleanStrList(rawAnalysis.algorithms),
+    datasets: cleanStrList(rawAnalysis.datasets),
+    experimentalSetup: cleanStr(rawAnalysis.experimentalSetup),
+    results: cleanStr(rawAnalysis.results),
+    keyFindings: cleanStrList(rawAnalysis.keyFindings),
+    researchContributions: cleanStrList(rawAnalysis.researchContributions),
+    limitations: cleanStrList(rawAnalysis.limitations),
+    futureDirections: cleanStrList(rawAnalysis.futureDirections),
+    conclusion: cleanStr(rawAnalysis.conclusion),
+    topics: cleanStrList(rawAnalysis.topics),
+    keyTerms: cleanKeyTerms(rawAnalysis.keyTerms),
+    prerequisites: cleanStrList(rawAnalysis.prerequisites),
+  };
+
+  const hasSubstantiveContent = Boolean(
+    analysis.abstract ||
+      analysis.researchProblem ||
+      analysis.methodology ||
+      analysis.results ||
+      analysis.conclusion ||
+      analysis.keyFindings.length > 0
+  );
+  if (!hasSubstantiveContent) {
+    throw new Error('AI returned an incomplete analysis with no extracted paper findings. Please retry.');
+  }
 
   // Also pre-generate Intermediate simplification so it's instant on first open
   const sampleText = buildCompactContext(storedPages, 14000);
@@ -994,56 +1128,65 @@ export async function processDocumentPipeline(
     console.warn(`[orchestrator] Pre-simplification skipped: ${msg.slice(0, 220)}`);
   }
 
+  const extendedAnalysis = {
+    keyFindings: analysis.keyFindings,
+    researchContributions: analysis.researchContributions,
+    conclusion: analysis.conclusion,
+  };
+  const simplificationsPatch: Record<string, unknown> = { extendedAnalysis };
+  if (intermediateSimplification) {
+    simplificationsPatch.intermediate = intermediateSimplification;
+  }
+
   await db
     .insert(analysisResults)
     .values({
       documentId,
       userId,
-      title: analysis.title || doc.title,
-      authors: analysis.authors ?? [],
-      abstract: analysis.abstract ?? '',
-      publicationYear: analysis.publicationYear ?? null,
-      researchProblem: analysis.researchProblem ?? '',
-      objectives: analysis.objectives ?? [],
-      researchQuestions: analysis.researchQuestions ?? [],
-      methodology: analysis.methodology ?? '',
-      algorithms: analysis.algorithms ?? [],
-      datasets: analysis.datasets ?? [],
-      experimentalSetup: analysis.experimentalSetup ?? '',
-      results: analysis.results ?? '',
-      limitations: analysis.limitations ?? [],
-      futureDirections: analysis.futureDirections ?? [],
-      topics: analysis.topics ?? [],
-      keyTerms: analysis.keyTerms ?? [],
-      prerequisites: analysis.prerequisites ?? [],
-      simplifications: intermediateSimplification
-        ? { intermediate: intermediateSimplification }
-        : {},
+      title: analysis.title,
+      authors: analysis.authors,
+      abstract: analysis.abstract,
+      publicationYear: analysis.publicationYear,
+      researchProblem: analysis.researchProblem,
+      objectives: analysis.objectives,
+      researchQuestions: analysis.researchQuestions,
+      methodology: analysis.methodology,
+      algorithms: analysis.algorithms,
+      datasets: analysis.datasets,
+      experimentalSetup: analysis.experimentalSetup,
+      results: analysis.results,
+      limitations: analysis.limitations,
+      futureDirections: analysis.futureDirections,
+      topics: analysis.topics,
+      keyTerms: analysis.keyTerms,
+      prerequisites: analysis.prerequisites,
+      simplifications: {
+        extendedAnalysis,
+        ...(intermediateSimplification ? { intermediate: intermediateSimplification } : {}),
+      },
       reviewStatus: 'ai_generated',
     })
     .onConflictDoUpdate({
       target: analysisResults.documentId,
       set: {
-        title: analysis.title || doc.title,
-        authors: analysis.authors ?? [],
-        abstract: analysis.abstract ?? '',
-        publicationYear: analysis.publicationYear ?? null,
-        researchProblem: analysis.researchProblem ?? '',
-        objectives: analysis.objectives ?? [],
-        researchQuestions: analysis.researchQuestions ?? [],
-        methodology: analysis.methodology ?? '',
-        algorithms: analysis.algorithms ?? [],
-        datasets: analysis.datasets ?? [],
-        experimentalSetup: analysis.experimentalSetup ?? '',
-        results: analysis.results ?? '',
-        limitations: analysis.limitations ?? [],
-        futureDirections: analysis.futureDirections ?? [],
-        topics: analysis.topics ?? [],
-        keyTerms: analysis.keyTerms ?? [],
-        prerequisites: analysis.prerequisites ?? [],
-        simplifications: intermediateSimplification
-          ? sql`COALESCE(${analysisResults.simplifications}, '{}'::jsonb) || ${JSON.stringify({ intermediate: intermediateSimplification })}::jsonb`
-          : analysisResults.simplifications,
+        title: analysis.title,
+        authors: analysis.authors,
+        abstract: analysis.abstract,
+        publicationYear: analysis.publicationYear,
+        researchProblem: analysis.researchProblem,
+        objectives: analysis.objectives,
+        researchQuestions: analysis.researchQuestions,
+        methodology: analysis.methodology,
+        algorithms: analysis.algorithms,
+        datasets: analysis.datasets,
+        experimentalSetup: analysis.experimentalSetup,
+        results: analysis.results,
+        limitations: analysis.limitations,
+        futureDirections: analysis.futureDirections,
+        topics: analysis.topics,
+        keyTerms: analysis.keyTerms,
+        prerequisites: analysis.prerequisites,
+        simplifications: sql`COALESCE(${analysisResults.simplifications}, '{}'::jsonb) || ${JSON.stringify(simplificationsPatch)}::jsonb`,
         reviewStatus: 'ai_generated',
         updatedAt: new Date(),
       },
@@ -1052,21 +1195,23 @@ export async function processDocumentPipeline(
   await db
     .update(documents)
     .set({
-      title: analysis.title || doc.title,
-      authors: analysis.authors ?? [],
-      topics: analysis.topics ?? [],
-      abstract: analysis.abstract ?? '',
-      publicationYear: analysis.publicationYear ?? null,
+      title: analysis.title,
+      authors: analysis.authors,
+      topics: analysis.topics,
+      abstract: analysis.abstract,
+      publicationYear: analysis.publicationYear,
       status: 'completed',
       errorMessage: embeddingWarning,
       updatedAt: new Date(),
     })
     .where(eq(documents.id, documentId));
 
+  const ocrNote =
+    extracted.extractionMethod !== 'text' ? ', OCR applied for scanned PDF' : '';
   await logActivity(
     userId,
     'analysis_completed',
-    `Completed extraction & analysis for "${analysis.title || doc.title}" (${extracted.pageCount} pages, ${chunksCount} indexed chunks, ${indexRes.sectionsCreated} sections${embeddingWarning ? `; ${embeddingWarning}` : ''})`,
+    `Completed extraction & analysis for "${analysis.title}" (${extracted.pageCount} pages, ${chunksCount} indexed chunks, ${indexRes.sectionsCreated} sections${ocrNote}${embeddingWarning ? `; ${embeddingWarning}` : ''})`,
     documentId
   );
   invalidateDocumentCaches(userId, documentId);

@@ -107,6 +107,14 @@ async function startServer() {
     ['activity_logs', 'created_at'],
   ];
 
+  const REQUIRED_RAG_COLUMNS: ReadonlyArray<readonly [string, string]> = [
+    ['document_chunks', 'embedding'],
+    ['document_chunks', 'embedding_vector'],
+    ['document_chunks', 'chunk_level'],
+    ['document_chunks', 'content_hash'],
+    ['document_chunks', 'metadata'],
+  ];
+
   let ragHealthCache: {
     ts: number;
     coveragePct: number;
@@ -114,6 +122,9 @@ async function startServer() {
     embeddedChunks: number;
     dashboardSchemaOk: boolean;
     missingDashboardColumnCount: number;
+    ragSchemaOk: boolean;
+    hasEmbeddingVector: boolean;
+    missingRagColumnCount: number;
   } | null = null;
   app.get('/api/health', async (_req, res) => {
     const dbPing = await pingDatabase();
@@ -131,7 +142,7 @@ async function startServer() {
              FROM information_schema.columns
              WHERE table_schema = 'public'
                AND table_name = ANY($1)`,
-            [['documents', 'research_gaps', 'paper_comparisons', 'saved_insights', 'learning_progress', 'activity_logs']]
+            [['documents', 'document_chunks', 'research_gaps', 'paper_comparisons', 'saved_insights', 'learning_progress', 'activity_logs']]
           ),
         ]);
         const row = r.rows[0] as { total?: number; embedded?: number } | undefined;
@@ -141,8 +152,14 @@ async function startServer() {
         const missing = REQUIRED_DASHBOARD_COLUMNS
           .map(([t, c]) => `${t}.${c}`)
           .filter((key) => !present.has(key));
+        const missingRag = REQUIRED_RAG_COLUMNS
+          .map(([t, c]) => `${t}.${c}`)
+          .filter((key) => !present.has(key));
         if (missing.length > 0) {
           console.error('[health] Missing dashboard schema columns:', missing);
+        }
+        if (missingRag.length > 0) {
+          console.warn('[health] Missing RAG schema columns (apply docs/migrations/011_ensure_document_chunks_embedding_vector.sql):', missingRag);
         }
         ragHealthCache = {
           ts: Date.now(),
@@ -151,6 +168,9 @@ async function startServer() {
           coveragePct: total > 0 ? Math.round((embedded / total) * 1000) / 10 : 100,
           dashboardSchemaOk: missing.length === 0,
           missingDashboardColumnCount: missing.length,
+          ragSchemaOk: missingRag.length === 0,
+          hasEmbeddingVector: present.has('document_chunks.embedding_vector'),
+          missingRagColumnCount: missingRag.length,
         };
       } catch {
         // Non-fatal readiness enrichment
@@ -169,6 +189,9 @@ async function startServer() {
         tableCount: dbPing.tableCount,
         dashboardSchemaOk: ragHealthCache ? ragHealthCache.dashboardSchemaOk : null,
         missingDashboardColumnCount: ragHealthCache ? ragHealthCache.missingDashboardColumnCount : null,
+        ragSchemaOk: ragHealthCache ? ragHealthCache.ragSchemaOk : null,
+        hasEmbeddingVector: ragHealthCache ? ragHealthCache.hasEmbeddingVector : null,
+        missingRagColumnCount: ragHealthCache ? ragHealthCache.missingRagColumnCount : null,
         pool: dbPing.pool,
       },
       ragHealth: ragHealthCache

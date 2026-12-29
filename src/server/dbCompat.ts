@@ -335,3 +335,187 @@ export function normalizeDocumentRows<T extends Record<string, unknown>>(
 ): Array<T & { primaryDiscipline: string }> {
   return rows.map((r) => normalizeDocumentRow(r));
 }
+
+// =============================================================================
+// document_chunks schema-compatibility helpers (mirrors documents helpers above)
+// Prevents SQLSTATE 42703 crashes when production DB lags behind src/db/schema.ts
+// (e.g. missing public.document_chunks.embedding_vector).
+// =============================================================================
+
+const CHUNK_COLUMNS_TTL_MS = 5 * 60 * 1000;
+let cachedChunkColumns: { cols: Set<string>; expiresAt: number } | null = null;
+let overrideChunkColumns: Set<string> | null = null;
+
+export async function getAvailableDocumentChunksColumns(forceRefresh = false): Promise<Set<string>> {
+  if (overrideChunkColumns) {
+    return overrideChunkColumns;
+  }
+  const now = Date.now();
+  if (!forceRefresh && cachedChunkColumns && cachedChunkColumns.expiresAt > now) {
+    return cachedChunkColumns.cols;
+  }
+  const res = await db.execute(sql`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'document_chunks'
+  `);
+  const cols = new Set<string>();
+  for (const row of res.rows as Array<{ column_name?: unknown }>) {
+    if (typeof row.column_name === 'string') {
+      cols.add(row.column_name);
+    }
+  }
+  cachedChunkColumns = { cols, expiresAt: now + CHUNK_COLUMNS_TTL_MS };
+  return cols;
+}
+
+export function invalidateDocumentChunksColumnsCache(): void {
+  cachedChunkColumns = null;
+}
+
+/**
+ * Test-only hook to simulate a pre-migration document_chunks schema (e.g. missing embedding_vector)
+ * without altering the live database. Pass null to restore normal inspection.
+ */
+export function setDocumentChunksColumnsOverride(cols: Set<string> | null): void {
+  overrideChunkColumns = cols;
+}
+
+export interface DocumentChunkCompatInput {
+  documentId: number;
+  userId: number;
+  sectionId?: number | null;
+  sectionName: string;
+  canonicalSection: string;
+  parentChunkId?: number | null;
+  chunkLevel: string;
+  chunkType: string;
+  pageNumber: number;
+  pageEnd?: number | null;
+  chunkIndex: number;
+  content: string;
+  contentHash?: string | null;
+  tokenEstimate: number;
+  metadata: Record<string, unknown>;
+  embedding?: number[] | null;
+  embeddingModel?: string | null;
+  embeddingDims?: number | null;
+  embeddingUpdatedAt?: Date | null;
+}
+
+const CHUNK_INSERT_COLUMN_MAP: ReadonlyArray<readonly [keyof DocumentChunkCompatInput, string, 'jsonb' | 'timestamp' | 'scalar']> = [
+  ['documentId', 'document_id', 'scalar'],
+  ['userId', 'user_id', 'scalar'],
+  ['sectionId', 'section_id', 'scalar'],
+  ['sectionName', 'section_name', 'scalar'],
+  ['canonicalSection', 'canonical_section', 'scalar'],
+  ['parentChunkId', 'parent_chunk_id', 'scalar'],
+  ['chunkLevel', 'chunk_level', 'scalar'],
+  ['chunkType', 'chunk_type', 'scalar'],
+  ['pageNumber', 'page_number', 'scalar'],
+  ['pageEnd', 'page_end', 'scalar'],
+  ['chunkIndex', 'chunk_index', 'scalar'],
+  ['content', 'content', 'scalar'],
+  ['contentHash', 'content_hash', 'scalar'],
+  ['tokenEstimate', 'token_estimate', 'scalar'],
+  ['metadata', 'metadata', 'jsonb'],
+  ['embedding', 'embedding', 'jsonb'],
+  ['embeddingModel', 'embedding_model', 'scalar'],
+  ['embeddingDims', 'embedding_dims', 'scalar'],
+  ['embeddingUpdatedAt', 'embedding_updated_at', 'timestamp'],
+];
+
+const REQUIRED_CHUNK_INSERT_COLUMNS: ReadonlyArray<string> = [
+  'document_id',
+  'user_id',
+  'page_number',
+  'chunk_index',
+  'content',
+];
+
+/**
+ * Builds a strictly parameterized multi-row INSERT ... RETURNING "id" Drizzle SQL query
+ * containing ONLY columns verified to exist in public.document_chunks. Never auto-injects
+ * absent columns such as embedding_vector with `default`.
+ */
+export function buildSafeDocumentChunksInsertQuery(
+  rows: DocumentChunkCompatInput[],
+  availableCols: Set<string>
+) {
+  for (const required of REQUIRED_CHUNK_INSERT_COLUMNS) {
+    if (!availableCols.has(required)) {
+      throw new Error(`Required column "document_chunks.${required}" is missing from the active database schema.`);
+    }
+  }
+  if (rows.length === 0) {
+    throw new Error('Cannot build document_chunks INSERT query for zero rows.');
+  }
+
+  const activeSpecs = CHUNK_INSERT_COLUMN_MAP.filter(([, colName]) => availableCols.has(colName));
+  if (activeSpecs.length === 0) {
+    throw new Error('No compatible columns available to insert into public.document_chunks.');
+  }
+
+  const columnList = sql.join(
+    activeSpecs.map(([, colName]) => sql.identifier(colName)),
+    sql`, `
+  );
+
+  const rowTuples = rows.map((row) => {
+    const vals = activeSpecs.map(([key, , kind]) => {
+      const value = row[key];
+      if (value === undefined || value === null) {
+        return sql`NULL`;
+      }
+      if (kind === 'jsonb') {
+        return sql`${JSON.stringify(value)}::jsonb`;
+      }
+      if (kind === 'timestamp') {
+        const iso = value instanceof Date ? value.toISOString() : String(value);
+        return sql`${iso}::timestamp`;
+      }
+      return sql`${value}`;
+    });
+    return sql`(${sql.join(vals, sql`, `)})`;
+  });
+
+  const valuesSql = sql.join(rowTuples, sql`, `);
+  return {
+    query: sql`INSERT INTO "public"."document_chunks" (${columnList}) VALUES ${valuesSql} RETURNING "id"`,
+    insertedColumns: activeSpecs.map(([, colName]) => colName),
+  };
+}
+
+/**
+ * Inserts validated document_chunks rows atomically inside the caller's Drizzle transaction
+ * (or db instance) using ONLY columns present in the live PostgreSQL table.
+ * If PostgreSQL rejects an unknown column (42703) due to a stale cache, refreshes
+ * information_schema ONCE and retries (never loops on permanent schema errors).
+ */
+export async function insertDocumentChunksCompat(
+  executor: Pick<typeof db, 'execute'>,
+  rows: DocumentChunkCompatInput[]
+): Promise<Array<{ id: number }>> {
+  if (rows.length === 0) return [];
+
+  const run = async (forceRefresh: boolean) => {
+    const cols = await getAvailableDocumentChunksColumns(forceRefresh);
+    const { query } = buildSafeDocumentChunksInsertQuery(rows, cols);
+    const res = await executor.execute(query);
+    return (res.rows as Array<{ id: number | string }>).map((r) => ({
+      id: Number(r.id),
+    }));
+  };
+
+  try {
+    return await run(false);
+  } catch (err) {
+    if (getPgErrorCode(err) === '42703' && !overrideChunkColumns) {
+      invalidateDocumentChunksColumnsCache();
+      // Only retry when refreshing actually changed the known column set
+      return await run(true);
+    }
+    throw err;
+  }
+}

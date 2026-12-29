@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { db } from '../../db/index.ts';
+import { db, extractPgErrorDetails, formatPgErrorSummary } from '../../db/index.ts';
 import { backgroundJobs } from '../../db/schema.ts';
 import { isRetryableError } from './resilience.ts';
 
@@ -223,13 +223,18 @@ async function executeJob(item: {
     }
   }
 
-  const msg = lastError instanceof Error ? lastError.message : String(lastError ?? 'Job failed');
+  const pgDetails = extractPgErrorDetails(lastError);
+  const msg = pgDetails
+    ? formatPgErrorSummary(lastError)
+    : lastError instanceof Error
+      ? lastError.message
+      : String(lastError ?? 'Job failed');
   await db
     .update(backgroundJobs)
     .set({
       status: 'failed',
       stage: 'failed',
-      errorMessage: msg.slice(0, 500),
+      errorMessage: msg.slice(0, 1000),
       updatedAt: new Date(),
     })
     .where(eq(backgroundJobs.id, item.jobId));

@@ -1510,7 +1510,12 @@ apiRouter.get('/documents/:id/download', async (req: AuthRequest, res) => {
 
     const stream = openDocumentStream(doc);
     if (!stream) {
-      res.status(404).json({ error: 'Underlying PDF file could not be found in storage.' });
+      res.status(404).json({
+        error:
+          doc.storageProvider === 'gcs'
+            ? 'Underlying PDF object could not be found in Google Cloud Storage.'
+            : 'Original PDF file is no longer available in local container storage. Your extracted text and analysis remain intact; configure Google Cloud Storage or re-upload the PDF for permanent downloads.',
+      });
       return;
     }
 
